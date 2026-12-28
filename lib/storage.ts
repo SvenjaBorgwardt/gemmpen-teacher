@@ -281,6 +281,35 @@ export async function writeSubmission(submission: Submission): Promise<void> {
   );
 }
 
+/**
+ * Nimmt Seiten, die gerade einem anderen Kuerzel zugeordnet wurden, aus allen
+ * uebrigen Arbeiten der Runde heraus. Ohne diesen Schritt bliebe eine Seite nach
+ * dem Umhaengen in beiden Arbeiten stehen.
+ * Eine Arbeit, die dadurch leer wird und noch nie gelesen wurde, wird entfernt.
+ * Gibt es schon ein Transkript, bleibt sie erhalten.
+ */
+export async function removePagesFromOtherSubmissions(
+  roundId: string,
+  pageIds: string[],
+  keepSubmissionId: string,
+): Promise<void> {
+  const moved = new Set(pageIds.map((id) => `pages/${id}.png`));
+  for (const s of await listSubmissions(roundId)) {
+    if (s.id === keepSubmissionId) continue;
+    const pages = s.pages.filter((p) => !moved.has(p.imagePath));
+    if (pages.length === s.pages.length) continue;
+    if (pages.length === 0 && !(await readTranscript(roundId, s.id))) {
+      await fs.rm(path.join(submissionDir(roundId, s.id), "submission.json"), { force: true });
+      continue;
+    }
+    await writeSubmission({
+      ...s,
+      pages: pages.map((p, index) => ({ ...p, index })),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+}
+
 export async function readTranscript(
   roundId: string,
   submissionId: string,

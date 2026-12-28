@@ -12,7 +12,7 @@ import {
   deletePage,
   pageResultUrls,
 } from "@/lib/ingest/store";
-import { writeSubmission, readSubmission } from "@/lib/storage";
+import { writeSubmission, readSubmission, removePagesFromOtherSubmissions } from "@/lib/storage";
 import type { AssignRequest } from "@/lib/ingest/types";
 import type { Submission, SubmissionPage } from "@/lib/types";
 
@@ -88,6 +88,7 @@ export async function POST(req: Request) {
     updatedAt: now,
   };
   await writeSubmission(submission);
+  await removePagesFromOtherSubmissions(roundId, body.pageIds, submission.id);
 
   return NextResponse.json({ ok: true, submissionId: submission.id });
 }
