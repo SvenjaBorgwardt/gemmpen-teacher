@@ -9,6 +9,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { OllamaClient, OllamaError } from "../ollama";
 
 // Port, auf dem in der Testumgebung sicher nichts lauscht.
@@ -104,4 +106,31 @@ test("Zeitlimit greift: sehr kurzes Timeout gegen eine (theoretisch) langsame Ad
       return true;
     },
   );
+});
+
+test("Text- und Bildaufruf senden think: false und einen ausreichend grossen Kontext", async () => {
+  const bodies: Array<{ think?: boolean; options?: { num_ctx?: number } }> = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => {
+      bodies.push(JSON.parse(raw));
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ message: { role: "assistant", content: "ok" } }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const client = new OllamaClient({ baseUrl: `http://127.0.0.1:${port}`, timeoutMs: 5000 });
+    await client.chat("gemma4:12b", "system", "user");
+    await client.chatWithImage("gemma4:12b", "system", "user", "QQ==");
+  } finally {
+    server.close();
+  }
+  assert.equal(bodies.length, 2);
+  for (const body of bodies) {
+    assert.equal(body.think, false);
+    assert.equal(body.options?.num_ctx, 8192);
+  }
 });

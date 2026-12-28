@@ -79,7 +79,18 @@ function badResponseError(detail: string): OllamaError {
    Grundgeruest: fetch mit Zeitlimit und einheitlicher Fehlerabbildung
 ---------------------------------------------------------------------------- */
 
-const DEFAULT_TIMEOUT_MS = 120_000;
+// Reichlich bemessen: auf einem Rechner ohne schnelle Grafikkarte braucht eine
+// volle Seite deutlich laenger als zwei Minuten.
+const DEFAULT_TIMEOUT_MS = 300_000;
+
+/**
+ * Gemeinsame Modell-Einstellungen fuer alle Aufrufe.
+ * - think: false, weil Modelle wie gemma4 sonst vor der Antwort lange
+ *   Zwischenueberlegungen schreiben, die den Kontext aufbrauchen.
+ * - num_ctx, weil Ollama je nach Speicher nur 4096 Tokens vorsieht. Prompt plus
+ *   Bewertung passen da nicht sicher hinein, die JSON-Antwort bricht dann ab.
+ */
+const MODEL_SETTINGS = { think: false, options: { num_ctx: 8192 } } as const;
 
 interface OllamaClientOptions {
   baseUrl?: string;
@@ -197,6 +208,7 @@ export class OllamaClient implements ChatClient {
         { role: "user", content: user },
       ],
       stream: false,
+      ...MODEL_SETTINGS,
     };
     const res = await fetchJson<OllamaChatResponse>(
       this.baseUrl,
@@ -234,6 +246,7 @@ export class OllamaClient implements ChatClient {
         { role: "user", content: user, images: [imageBase64] },
       ],
       stream: false,
+      ...MODEL_SETTINGS,
     };
     const res = await fetchJson<OllamaChatResponse>(
       this.baseUrl,
